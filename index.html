@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Valoria — Open World</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: 'Segoe UI', Tahoma, sans-serif; }
+  #game { position: fixed; inset: 0; display: block; }
+
+  /* ---------- HUD ---------- */
+  .hud { position: fixed; z-index: 10; color: #f5f0e6; user-select: none; pointer-events: none; }
+  #quest-panel {
+    left: 16px; top: 224px; width: 270px;
+    background: rgba(12, 14, 28, 0.72); border: 1px solid rgba(212, 175, 55, 0.5);
+    border-radius: 10px; padding: 12px 14px; backdrop-filter: blur(4px);
+  }
+  #quest-panel h3 { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #d4af37; margin-bottom: 8px; }
+  .quest { font-size: 13px; line-height: 1.45; padding: 5px 0; display: flex; gap: 8px; opacity: 0.9; }
+  .quest .box { flex: 0 0 auto; width: 13px; height: 13px; border: 1.5px solid #d4af37; border-radius: 3px; margin-top: 1px; }
+  .quest.done { opacity: 0.45; text-decoration: line-through; }
+  .quest.done .box { background: #d4af37; }
+  .quest .count { color: #ffd76a; font-weight: 600; }
+
+  #stats {
+    right: 16px; bottom: 16px; display: flex; gap: 10px;
+  }
+  .pill {
+    background: rgba(12, 14, 28, 0.72); border: 1px solid rgba(212,175,55,.35);
+    border-radius: 20px; padding: 7px 14px; font-size: 13px; display: flex; align-items: center; gap: 7px;
+  }
+  .pill .icon { width: 16px; text-align: center; }
+  .pill span { white-space: nowrap; }
+
+  #hint {
+    left: 50%; bottom: 18px; transform: translateX(-50%);
+    background: rgba(12, 14, 28, 0.6); border-radius: 20px; padding: 8px 18px;
+    font-size: 12.5px; letter-spacing: 0.4px; color: #cfd2e8;
+    transition: opacity 1.2s;
+  }
+  #dialog {
+    left: 50%; bottom: 175px; transform: translateX(-50%);
+    width: 420px; max-width: 80vw; text-align: center;
+    background: rgba(12, 14, 28, 0.85); border: 1px solid rgba(212, 175, 55, 0.6);
+    border-radius: 12px; padding: 14px 20px; font-size: 14.5px; line-height: 1.5;
+    display: none;
+  }
+  #dialog .name { color: #d4af37; font-size: 11px; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 5px; }
+
+  /* ---------- new: hotbar ---------- */
+  #hotbar { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; z-index: 12; }
+  .hotbar-slot { width: 56px; height: 56px; border: 2px solid rgba(212,175,55,.5); border-radius: 8px; background: rgba(0,0,0,.3); position: relative; flex-shrink: 0; cursor: pointer; }
+  .hotbar-slot.selected { border-color: #d4af37; box-shadow: 0 0 10px rgba(212,175,55,.5); }
+  .hotbar-slot .item-count { position: absolute; bottom: 2px; right: 2px; font-size: 11px; background: #d4af37; color: #000; padding: 1px 3px; border-radius: 3px; }
+  .hotbar-slot.empty { background: rgba(60,60,60,.5); }
+
+  #hotbar, #inventory-overlay { pointer-events: auto; }
+  .hotbar-slot i, #inventory-overlay i { position: absolute; inset: 5px; background-size: cover; image-rendering: pixelated; }
+  .hotbar-slot b, #inventory-overlay b { position: absolute; right: 2px; bottom: 0; font-size: 12px; color: #fff; text-shadow: 1px 1px 2px #000, 0 0 3px #000; }
+  #inventory-overlay { position: fixed; inset: 0; display: none; z-index: 40; gap: 12px; align-items: center; justify-content: center; flex-wrap: wrap; overflow: auto; background: rgba(0,0,0,.5); color: #e9e6f5; font-size: 13px; }
+  #inventory-overlay .panel { background: rgba(14,17,34,.96); border: 1px solid rgba(212,175,55,.6); border-radius: 12px; padding: 14px; max-height: 92vh; overflow-y: auto; }
+  #inventory-overlay .header { display: flex; justify-content: space-between; margin-bottom: 10px; color: #ffd76a; font-weight: 600; }
+  #inventory-overlay button { background: rgba(212,175,55,.15); border: 1px solid rgba(212,175,55,.5); color: #fff; border-radius: 6px; padding: 2px 10px; cursor: pointer; }
+  #inventory-overlay .grid { display: grid; gap: 3px; }
+  #inventory-overlay .nine { grid-template-columns: repeat(9, 40px); margin-top: 8px; }
+  #inventory-overlay .hot { border-top: 1px solid rgba(212,175,55,.3); padding-top: 8px; }
+  #inventory-overlay .craft-row { display: flex; gap: 14px; align-items: center; justify-content: center; margin-bottom: 6px; }
+  #inventory-overlay .slot { width: 40px; height: 40px; position: relative; cursor: pointer; background: rgba(120,125,150,.25); border: 1px solid rgba(212,175,55,.45); border-radius: 4px; }
+  #inventory-overlay .slot:hover { background: rgba(212,175,55,.3); }
+  #inventory-overlay .arrow { font-size: 22px; }
+  #inventory-overlay .help { margin-top: 8px; font-size: 11px; opacity: .7; max-width: 385px; }
+  #inventory-overlay .book { width: 215px; max-height: 420px; }
+  #inventory-overlay .recipe { display: flex; gap: 8px; align-items: center; padding: 4px 0; font-size: 12px; }
+  #inventory-overlay .pat { display: grid; gap: 1px; min-width: 56px; }
+  #inventory-overlay .mini { width: 18px; height: 18px; position: relative; background: rgba(120,125,150,.25); }
+  #inventory-overlay .mini i { inset: 1px; }
+  #cursor-item { position: fixed; width: 40px; height: 40px; pointer-events: none; z-index: 41; }
+  #crosshair { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); color: #fff; font: 22px monospace; text-shadow: 0 0 3px #000; pointer-events: none; display: none; z-index: 9; }
+  #crack { position: fixed; left: 50%; top: calc(50% + 18px); width: 70px; height: 6px; margin-left: -35px; background: rgba(0,0,0,.6); display: none; z-index: 9; }
+  #crack div { height: 100%; background: #ffd76a; }
+  #toast, #held-name { position: fixed; left: 50%; transform: translateX(-50%); color: #fff; text-shadow: 0 0 4px #000; pointer-events: none; z-index: 11; font-size: 13px; }
+  #toast { bottom: 100px; opacity: 0; transition: opacity .3s; }
+  #held-name { bottom: 78px; }
+  #hint { bottom: 140px !important; white-space: nowrap; }
+
+  #minimap-wrap { position: fixed; left: 16px; top: 16px; z-index: 10; }
+  #minimap { border-radius: 12px; border: 2px solid rgba(212,175,55,.5); background: #0b0d1a; box-shadow: 0 4px 18px rgba(0,0,0,.5); }
+
+  /* ---------- Overlays ---------- */
+  .overlay { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: radial-gradient(ellipse at center, rgba(16, 20, 44, 0.88), rgba(5, 6, 14, 0.96)); color: #f5f0e6; cursor: pointer; }
+  .overlay h1 { font-size: 64px; letter-spacing: 14px; font-weight: 700; background: linear-gradient(180deg, #f7e28b, #d4af37); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: 0 0 40px rgba(212, 175, 55, 0.25); }
+  .overlay .sub { margin-top: 6px; font-size: 14px; letter-spacing: 4px; color: #9aa0c7; text-transform: uppercase; }
+  .overlay .controls { margin-top: 34px; display: grid; grid-template-columns: auto auto; gap: 7px 26px; font-size: 13.5px; color: #c9cdea; text-align: left; }
+  .overlay .controls b { display: inline-block; min-width: 74px; text-align: right; color: #ffd76a; background: rgba(212, 175, 55, 0.12); border: 1px solid rgba(212,175,55,0.3); border-radius: 6px; padding: 2px 9px; font-size: 12px; margin-right: 4px; }
+  .overlay .go { margin-top: 40px; font-size: 15px; letter-spacing: 3px; color: #ffd76a; animation: pulse 1.8s ease-in-out infinite; }
+  .char-select { display: flex; gap: 22px; margin-top: 34px; }
+  .char-card { width: 210px; padding: 10px 10px 14px; cursor: pointer; background: rgba(20, 24, 48, 0.55); border: 2px solid rgba(212, 175, 55, 0.25); border-radius: 14px; transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s; }
+  .char-card.selected { border-color: #ffd76a; transform: translateY(-4px); box-shadow: 0 8px 24px rgba(212, 175, 55, 0.25); }
+  .char-card canvas { width: 100%; height: 220px; display: block; border-radius: 8px; background: radial-gradient(circle at 50% 30%, rgba(120, 160, 220, 0.18), transparent 70%); }
+  .cc-name { margin-top: 8px; font-size: 18px; color: #ffd76a; letter-spacing: 2px; text-align: center; }
+  .cc-desc { margin-top: 4px; font-size: 12px; color: #9aa0c7; text-align: center; line-height: 1.45; padding: 0 6px; }
+  @keyframes pulse { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+  .hidden { display: none !important; }
+
+  /* ---------- menu buttons + save / multiplayer ---------- */
+  .overlay { overflow: auto; padding: 30px; justify-content: safe center; }
+  .ovl-label { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #d4af37; opacity: .8; margin-top: 22px; text-align: center; }
+  .ovl-row { display: flex; gap: 8px; align-items: center; margin-top: 12px; justify-content: center; flex-wrap: wrap; }
+  .ovl-btn {
+    background: rgba(212,175,55,.12); border: 1px solid rgba(212,175,55,.45); color: #f5f0e6;
+    padding: 9px 16px; border-radius: 9px; font-size: 13.5px; letter-spacing: .4px; cursor: pointer;
+    font-family: inherit; transition: background .15s, transform .15s;
+  }
+  .ovl-btn:hover { background: rgba(212,175,55,.28); transform: translateY(-1px); }
+  .ovl-btn.primary { background: rgba(212,175,55,.34); border-color: #ffd76a; color: #fff; font-weight: 600; }
+  #mp-code-input {
+    background: rgba(10,12,24,.7); border: 1px solid rgba(212,175,55,.4); color: #f5f0e6;
+    padding: 9px 11px; border-radius: 8px; width: 210px; letter-spacing: 1px;
+    font-family: inherit; outline: none; font-size: 12.5px;
+  }
+  #mp-code-input:focus { border-color: #ffd76a; }
+  .ovl-status { font-size: 12px; color: #9aa0c7; margin-top: 10px; min-height: 15px; letter-spacing: .3px; text-align: center; }
+  #save-note { font-size: 12px; color: #8fd3ff; margin-top: 8px; min-height: 14px; text-align: center; }
+  #save-continue { display: none; }
+  #start-overlay { cursor: default; }
+
+  /* ---------- multiplayer HUD + chat ---------- */
+  #mp-hud { position: fixed; right: 16px; top: 16px; z-index: 12; display: none; background: rgba(12,14,28,.78); border: 1px solid rgba(212,175,55,.45); color: #ffd76a; border-radius: 20px; padding: 7px 14px; font-size: 13px; font-weight: 600; letter-spacing: .5px; user-select: none; }
+  #chat { position: fixed; left: 16px; bottom: 44px; z-index: 12; width: 330px; max-width: 72vw; background: rgba(9,11,22,.55); border-radius: 8px; padding: 6px 10px; font-size: 13px; color: #e9e6f5; line-height: 1.35; pointer-events: none; max-height: 140px; overflow-y: auto; display: none; }
+  #chat .msg b { color: #8fd3ff; }
+  #chat-input { position: fixed; left: 16px; bottom: 44px; z-index: 13; width: 330px; max-width: 72vw; display: none; background: rgba(9,11,22,.85); border: 1px solid rgba(143,211,255,.5); color: #fff; padding: 8px 12px; border-radius: 8px; font-size: 14px; font-family: inherit; outline: none; }
+  #chat-hint { position: fixed; left: 16px; bottom: 18px; z-index: 11; font-size: 11px; color: rgba(207,210,232,.55); pointer-events: none; display: none; user-select: none; }
+
+  /* win overlay */
+  .go { margin-top: 24px; }
+  .go { margin-top: 28px; font-size: 14px; letter-spacing: 3px; color: #ffd76a; animation: pulse 1.8s ease-in-out infinite; }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="minimap-wrap" class="hud"><canvas id="minimap" width="200" height="200"></canvas></div>
+
+<div id="quest-panel" class="hud">
+  <h3>Quests</h3>
+  <div class="quest" id="q1"><span class="box"></span><span>Collect <span class="count">0/10</span> sun-gems</span></div>
+  <div class="quest" id="q2"><span class="box"></span><span>Talk to Elder Willow in the village</span></div>
+  <div class="quest" id="q3"><span class="box"></span><span>Reach the peak of Mount Everpeak</span></div>
+</div>
+
+<div id="stats" class="hud">
+  <div class="pill"><span id="gem-icon">◆</span><span id="gem-count">0</span>&nbsp;gems</div>
+  <div class="pill"><span id="clock">☀</span><span id="clock-label">Day</span></div>
+</div>
+
+<div id="hint" class="hud">WASD move &nbsp;·&nbsp; Mouse look &nbsp;·&nbsp; Shift run &nbsp;·&nbsp; Space jump &nbsp;·&nbsp; E interact</div>
+<div id="dialog" class="hud"><div class="name" id="dialog-name"></div><div id="dialog-text"></div></div>
+
+<!-- Hotbar -->
+<div id="hotbar" class="hud" style="bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; z-index: 12;">
+  <div class="hotbar-slot" data-index="0"></div>
+  <div class="hotbar-slot" data-index="1"></div>
+  <div class="hotbar-slot" data-index="2"></div>
+  <div class="hotbar-slot" data-index="3"></div>
+  <div class="hotbar-slot" data-index="4"></div>
+  <div class="hotbar-slot" data-index="5"></div>
+  <div class="hotbar-slot" data-index="6"></div>
+  <div class="hotbar-slot" data-index="7"></div>
+  <div class="hotbar-slot" data-index="8"></div>
+</div>
+
+<!-- Inventory Overlay (filled by crafting.js) -->
+<div id="inventory-overlay"></div>
+<div id="crosshair">+</div><div id="crack"><div></div></div><div id="toast"></div><div id="held-name"></div>
+
+<div id="start-overlay" class="overlay">
+  <h1>VALORIA</h1>
+  <div class="sub">A Journey Through an Open World</div>
+  <div class="controls">
+    <span><b>W A S D</b> move</span><span><b>Mouse</b> look</span>
+    <span><b>Shift</b> run</span><span><b>Space</b> jump</span>
+    <span><b>E</b> talk / inventory</span><span><b>Esc</b> pause</span>
+    <span><b>L-click</b> break</span><span><b>R-click</b> place / use</span>
+    <span><b>1–9</b> pick item</span><span><b>V</b> camera view</span>
+  </div>
+  <div class="ovl-label">Singleplayer</div>
+  <div class="ovl-row">
+    <button class="ovl-btn primary" id="save-continue">Continue</button>
+    <button class="ovl-btn primary" id="save-new">Create singleplayer world</button>
+    <button class="ovl-btn" id="save-import">Load save file…</button>
+  </div>
+  <div id="save-note"></div>
+
+  <div class="ovl-label">Multiplayer · online (WebRTC)</div>
+  <div class="ovl-row">
+    <button class="ovl-btn" id="mp-host">Host a world</button>
+    <input id="mp-code-input" placeholder="ROOM CODE" maxlength="48" autocomplete="off" spellcheck="false" />
+    <button class="ovl-btn" id="mp-join">Join</button>
+  </div>
+  <div id="mp-code" class="ovl-status" style="display:none; color:#ffd76a; font-size:13px; letter-spacing:1px"></div>
+  <div class="ovl-status" id="mp-status"></div>
+
+</div>
+
+<div id="mp-hud" class="hud"></div>
+<div id="chat"></div>
+<input id="chat-input" autocomplete="off" spellcheck="false" placeholder="Say something… (Enter to send, Esc to close)" />
+<div id="chat-hint">T = chat</div>
+
+<div id="pause-overlay" class="overlay hidden">
+  <h1 style="font-size:36px">PAUSED</h1>
+  <div class="ovl-row" id="pause-room" style="display:none">
+    <span id="pause-code" style="color:#ffd76a; user-select:text; cursor:text"></span>
+    <button class="ovl-btn primary" id="copy-code">Copy room code</button>
+  </div>
+  <div class="ovl-row" style="margin-top:18px">
+    <button class="ovl-btn" id="save-export">Save to file</button>
+    <button class="ovl-btn" id="save-import-2">Load from file</button>
+    <button class="ovl-btn" id="save-delete">Delete auto-save</button>
+    <button class="ovl-btn" id="mp-leave">Leave multiplayer</button>
+  </div>
+  <div class="go">CLICK ANYWHERE ELSE TO RESUME</div>
+</div>
+
+<input type="file" id="save-file-start" accept="application/json,.json" class="hidden" />
+<input type="file" id="save-file-pause" accept="application/json,.json" class="hidden" />
+
+<div id="win-overlay" class="overlay hidden" style="cursor:default">
+  <h1 style="font-size:44px">PEAK CONQUERED</h1>
+  <div class="sub" id="win-stats"></div>
+  <div class="go" style="margin-top:28px">You may keep exploring — press Esc to step away</div>
+</div>
+
+<script src="three.min.js"></script>
+<script src="libs/GLTFLoader.js"></script>
+<script src="libs/DRACOLoader.js"></script>
+<script src="libs/peer.min.js"></script>
+<script src="world.js"></script>
+<script src="voxels.js"></script>
+<script src="physics.js"></script>
+<script src="character.js"></script>
+<script src="crafting.js"></script>
+<script src="blocks.js"></script>
+<script src="game.js"></script>
+<script src="save.js"></script>
+<script src="multiplayer.js"></script>
+<script src="extras.js"></script>
+</body>
+</html>
